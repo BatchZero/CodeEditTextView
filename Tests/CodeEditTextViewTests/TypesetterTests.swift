@@ -143,6 +143,38 @@ class TypesetterTests: XCTestCase {
         }
     }
 
+    func test_wrapLinesFragmentCTLineLengthsMatchStorage() throws {
+        // Regression: when wrapping into 3+ fragments, the CTLine inside each fragment must cover exactly the
+        // characters reported by the fragment's storage range. Previously, the second and later fragments were
+        // built from a CTLine whose CFRange.length was set to the absolute break offset instead of the fragment's
+        // actual length, causing each non-first fragment's CTLine to overshoot into characters belonging to the
+        // following fragments. Visually that produced duplicated text at wrap boundaries.
+        typesetter.typeset(
+            NSAttributedString(string: String(repeating: "A", count: 1000), attributes: attributes),
+            documentRange: NSRange(location: 0, length: 1000),
+            displayData: TextLine.DisplayData(
+                maxWidth: 150,
+                lineHeightMultiplier: 1.0,
+                estimatedLineHeight: 20.0,
+                breakStrategy: .character
+            ),
+            markedRanges: nil,
+            attachments: []
+        )
+
+        XCTAssertGreaterThanOrEqual(typesetter.lineFragments.count, 3, "Need at least 3 fragments to cover iter 2+")
+
+        for fragmentPosition in typesetter.lineFragments {
+            let fragment = fragmentPosition.data
+            let totalContentLength = fragment.contents.reduce(0) { $0 + $1.length }
+            XCTAssertEqual(
+                totalContentLength,
+                fragmentPosition.range.length,
+                "Fragment CTLine length (\(totalContentLength)) must match storage length (\(fragmentPosition.range.length))"
+            )
+        }
+    }
+
     // MARK: - Attachments
 
     func test_layoutSingleFragmentWithAttachment() throws {
